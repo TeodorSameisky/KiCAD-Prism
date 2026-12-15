@@ -1,6 +1,6 @@
 # KiCAD Prism on Coolify (Docker Compose build pack).
 #
-# Derived from deploy/release/compose.yml for the v5.3.0-alpha release. It
+# Derived from deploy/release/compose.yml for the v5.4.0-alpha release. It
 # pulls the release's digest-pinned images, so the Coolify server does not
 # build KiCad, Rust, or the viewer from source.
 #
@@ -43,7 +43,7 @@ services:
       retries: 20
 
   backend:
-    image: ${PRISM_BACKEND_IMAGE:-ghcr.io/krishna-swaroop/kicad-prism-backend@sha256:c6a84098f49d269449080ae257145db1445c3e9c156120b5e11bdb56b3d42256}
+    image: ${PRISM_BACKEND_IMAGE:-ghcr.io/krishna-swaroop/kicad-prism-backend@sha256:03734ab8ac0d12f75b5300019d0cb07b614548e46d316876de4025175ead66d7}
     platform: linux/amd64
     restart: unless-stopped
     # Ceilings, not reservations. A cpus value above the server's CPU count
@@ -103,6 +103,12 @@ services:
       PRISM_DESIGN_BUNDLE_AUTO_BUILD: ${PRISM_DESIGN_BUNDLE_AUTO_BUILD:-true}
       # KiCad Library Convention checks; on in the release, off in Prism's own default.
       CATALOG_KLC_ENABLED: ${CATALOG_KLC_ENABLED:-true}
+      # Supply: its pages, API, MCP tools and every distributor call.
+      PRISM_SUPPLY_ENABLED: ${PRISM_SUPPLY_ENABLED:-true}
+      # Folder that KiCad libraries added as a path (Settings > KiCad libraries)
+      # must live under. Empty turns path libraries off; libraries fetched from
+      # Git need no mount. Set /srv/kicad-libraries to use the folder below.
+      PRISM_KICAD_LIBRARY_MOUNT_ROOT: ${PRISM_KICAD_LIBRARY_MOUNT_ROOT:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -111,9 +117,11 @@ services:
       # places under its application directory on the server.
       - ./data/projects:/app/projects
       - ./data/ssh:/root/.ssh:rw
+      # Path libraries, mounted into the backend and both workers alike.
+      - ./data/kicad-libraries:/srv/kicad-libraries:ro
 
   catalog-worker:
-    image: ${PRISM_BACKEND_IMAGE:-ghcr.io/krishna-swaroop/kicad-prism-backend@sha256:c6a84098f49d269449080ae257145db1445c3e9c156120b5e11bdb56b3d42256}
+    image: ${PRISM_BACKEND_IMAGE:-ghcr.io/krishna-swaroop/kicad-prism-backend@sha256:03734ab8ac0d12f75b5300019d0cb07b614548e46d316876de4025175ead66d7}
     platform: linux/amd64
     restart: unless-stopped
     cpus: ${CATALOG_WORKER_CPU_LIMIT:-2.0}
@@ -127,11 +135,14 @@ services:
       CATALOG_WORKER_CONCURRENCY: ${CATALOG_WORKER_CONCURRENCY:-1}
       CATALOG_KICAD_CONCURRENCY: ${CATALOG_KICAD_CONCURRENCY:-1}
       CATALOG_KLC_ENABLED: ${CATALOG_KLC_ENABLED:-true}
+      PRISM_SUPPLY_ENABLED: ${PRISM_SUPPLY_ENABLED:-true}
+      PRISM_KICAD_LIBRARY_MOUNT_ROOT: ${PRISM_KICAD_LIBRARY_MOUNT_ROOT:-}
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
       - ./data/projects:/app/projects
+      - ./data/kicad-libraries:/srv/kicad-libraries:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -148,7 +159,7 @@ services:
       - catalog
 
   prism-worker:
-    image: ${PRISM_BACKEND_IMAGE:-ghcr.io/krishna-swaroop/kicad-prism-backend@sha256:c6a84098f49d269449080ae257145db1445c3e9c156120b5e11bdb56b3d42256}
+    image: ${PRISM_BACKEND_IMAGE:-ghcr.io/krishna-swaroop/kicad-prism-backend@sha256:03734ab8ac0d12f75b5300019d0cb07b614548e46d316876de4025175ead66d7}
     platform: linux/amd64
     restart: unless-stopped
     cpus: ${PRISM_WORKER_CPU_LIMIT:-2.0}
@@ -182,12 +193,15 @@ services:
       # branch's newest commits and every tag, one at a time. Set false on a
       # small server to build bundles only when a page needs one.
       PRISM_DESIGN_BUNDLE_AUTO_BUILD: ${PRISM_DESIGN_BUNDLE_AUTO_BUILD:-true}
+      PRISM_SUPPLY_ENABLED: ${PRISM_SUPPLY_ENABLED:-true}
+      PRISM_KICAD_LIBRARY_MOUNT_ROOT: ${PRISM_KICAD_LIBRARY_MOUNT_ROOT:-}
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
       - ./data/projects:/app/projects
       - ./data/ssh:/root/.ssh:rw
+      - ./data/kicad-libraries:/srv/kicad-libraries:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -202,7 +216,7 @@ services:
       - app.prism_worker
 
   frontend:
-    image: ${PRISM_FRONTEND_IMAGE:-ghcr.io/krishna-swaroop/kicad-prism-frontend@sha256:a9112e171b40b1840bdb32696f16013ae36d282cf816dd4d9e9311e18e93b48c}
+    image: ${PRISM_FRONTEND_IMAGE:-ghcr.io/krishna-swaroop/kicad-prism-frontend@sha256:5e77f8fa08d1eb6a8bb6e58e1b1c87e8f218faa2e284afb15aa4f66a27cf9afd}
     platform: linux/amd64
     restart: unless-stopped
     # Coolify routes the assigned domain to this container's port 80.

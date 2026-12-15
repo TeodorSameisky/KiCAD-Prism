@@ -2,7 +2,7 @@
 
 `compose.yml` in this directory deploys KiCAD Prism as a Coolify v4
 Application with the Docker Compose build pack. It pulls the digest-pinned
-`v5.3.0-alpha` release images from GHCR. The Coolify server builds nothing, and
+`v5.4.0-alpha` release images from GHCR. The Coolify server builds nothing, and
 the images match the commit this fork's `main` points to.
 
 Coolify's proxy terminates HTTPS for the `frontend` service. The frontend's
@@ -119,12 +119,14 @@ before onboarding other people.
 | `IMPORT_ALLOWED_HOSTS_STR` | Restrict the Git hosts projects can be imported from |
 | `TRACKER_CREDENTIAL_ROOT_KEY` | Encrypts stored connector credentials. Required before you configure GitHub or GitLab issue trackers or Supply distributor connectors. Generate with `openssl rand -hex 32` and back it up. See [Issue trackers](https://krishna-swaroop.github.io/KiCAD-Prism/admin/issue-trackers/). |
 | `CATALOG_KLC_ENABLED` | KiCad Library Convention checks in the Library Manager. On by default, as in the release. |
+| `PRISM_SUPPLY_ENABLED` | Supply: stock, price and lifecycle data for library parts. On by default. Set `false` to run Prism without its pages, API, MCP tools or distributor calls. |
+| `PRISM_KICAD_LIBRARY_MOUNT_ROOT` | Turns on KiCad libraries added as a folder. See [KiCad libraries](#kicad-libraries). |
 | `COMMENT_ATTACHMENT_LINK_SECRET` | Signs links to images attached to comments that are published as tracker issues. Unset, the issue shows the file name instead. Generate with `openssl rand -hex 32`. |
 | `WORKSPACE_NAME` | Name shown on the login page |
 
 The release bundle passes its whole `.env` file to every container. This file
 lists each variable instead, so Coolify can show it. To change a Prism setting
-that is not listed, such as `PRISM_SUPPLY_ENABLED`, add it to the
+that is not listed, such as `SUPPLY_BASE_CURRENCY`, add it to the
 `environment:` of the services that read it in `compose.yml`, push, and set it
 in Coolify. The [Configuration reference](https://krishna-swaroop.github.io/KiCAD-Prism/admin/configuration/)
 lists every setting.
@@ -132,6 +134,34 @@ lists every setting.
 For SSH access to private repositories, open Settings as an administrator,
 copy Prism's SSH public key, install it as a read-only deploy key and pin the
 host key. The key is stored in `data/ssh` and survives redeploys.
+
+## KiCad libraries
+
+Boards point at files outside their repository through KiCad path variables,
+such as `${KICAD10_3DMODEL_DIR}` for KiCad's stock 3D models. The image defines
+none of them, so until you add a library the 3D tab shows those parts without
+models and says which variable is missing.
+
+An administrator adds libraries in **Settings > KiCad libraries**. A library
+fetched from a public `https://` Git repository needs no Coolify setting. Prism
+stores it in `data/projects/.kicad-prism/libraries`, so it survives redeploys.
+For KiCad's stock models, add `https://gitlab.com/kicad/libraries/kicad-packages3d.git`,
+bind `KICAD10_3DMODEL_DIR` and `KICAD9_3DMODEL_DIR`, and pin the tag that matches
+the image's KiCad. That library is several gigabytes. A fetch refuses to start
+with less than 2 GB free, and `PRISM_KICAD_LIBRARY_MAX_GB` (10 by default) caps
+a single library. If `IMPORT_ALLOWED_HOSTS_STR` is set, add `gitlab.com` to it.
+
+To serve a library from a folder on the server instead:
+
+1. Copy the library into `data/kicad-libraries/<name>` in the application's
+   directory on the Coolify server. The backend and both workers mount that
+   folder read-only at `/srv/kicad-libraries`.
+2. Set `PRISM_KICAD_LIBRARY_MOUNT_ROOT=/srv/kicad-libraries` and redeploy.
+3. Add the library in Settings as a path under `/srv/kicad-libraries`. After
+   you change its files on the server, choose **Refresh**.
+
+See [KiCad libraries](https://krishna-swaroop.github.io/KiCAD-Prism/admin/configuration/#kicad-libraries-and-3d-models)
+in the configuration reference.
 
 ## Sizing
 
@@ -165,11 +195,12 @@ memory to spare.
 | Volume `prism-postgres-data` | Users, roles, sessions, projects, comments, catalog, jobs, audit records |
 | `data/projects` | Git checkouts, catalog assets, generated artifacts, caches |
 | `data/ssh` | Prism's Git SSH identity and known hosts |
+| `data/kicad-libraries` | KiCad libraries you serve from a folder, if any. Libraries fetched from Git are in `data/projects`. |
 
 Coolify resolves the relative `data/` paths inside the application's directory
 on the server, normally `/data/coolify/applications/<uuid>/data/`. The
-**Persistent Storage** tab shows the exact paths. All three items are required
-to restore Prism. Back up the Coolify environment variables as well; they hold
+**Persistent Storage** tab shows the exact paths. The first three are required
+to restore Prism, and `data/kicad-libraries` too if you use it. Back up the Coolify environment variables as well; they hold
 the database password and session secret.
 
 A logical backup, run on the Coolify server (substitute the application UUID):
